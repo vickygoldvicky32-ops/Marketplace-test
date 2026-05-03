@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Xtreme Marketplace</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+<script src="https://js.paystack.co/v1/inline.js"></script>
+
+<style>
+body { background:white; color:purple; font-family:Arial; }
+
+header {
+ text-align:center;
+ font-size:32px;
+ font-weight:bold;
+ background: linear-gradient(90deg, red, orange, yellow, green, blue, indigo, violet);
+ -webkit-background-clip: text;
+ -webkit-text-fill-color: transparent;
+}
+
+.container { padding:20px; }
+
+input, textarea {
+ display:block;
+ margin:10px 0;
+ padding:10px;
+ border:1px solid purple;
+}
+
+button {
+ background:purple;
+ color:white;
+ padding:10px;
+ border:none;
+ cursor:pointer;
+ margin:5px 0;
+}
+
+.product {
+ border:2px solid purple;
+ padding:10px;
+ margin:10px 0;
+ border-radius:10px;
+}
+
+.verified { color:blue; font-weight:bold; }
+
+.hidden { display:none; }
+</style>
+</head>
+
+<body>
+
+<header>Xtreme Marketplace</header>
+
+<div class="container">
+
+<!-- AUTH -->
+<h2>Signup</h2>
+<input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="signup()">Sign Up</button>
+
+<h2>Login</h2>
+<button onclick="login()">Login</button>
+
+<!-- PROFILE -->
+<h2>Complete Profile</h2>
+<input id="biz" placeholder="Business Name">
+<input id="job" placeholder="Occupation">
+<textarea id="prod" placeholder="Products Offered"></textarea>
+<input id="phone" placeholder="Phone">
+<input id="social" placeholder="Social Handle">
+<button onclick="saveProfile()">Save Profile</button>
+
+<!-- POST PRODUCT -->
+<h2>Post Product</h2>
+<input id="pname" placeholder="Product Name">
+<input id="price" placeholder="Price">
+<button onclick="addProduct()">Post</button>
+
+<!-- PRODUCTS -->
+<h2>Marketplace</h2>
+<div id="products"></div>
+
+<!-- PAYMENT INFO -->
+<h3>Escrow Payment</h3>
+<p>
+Account Number: 7042371133<br>
+Bank: Opay<br>
+Name: Margaret Onojah
+</p>
+
+<!-- ADMIN -->
+<h2>Admin Panel</h2>
+<input id="uid" placeholder="User ID">
+<button onclick="verify()">Verify</button>
+<button onclick="suspend()">Suspend</button>
+<button onclick="unsuspend()">Unsuspend</button>
+<button onclick="warn()">Warn</button>
+<button onclick="delUser()">Delete</button>
+
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// SIGNUP
+function signup(){
+ auth.createUserWithEmailAndPassword(email.value, password.value)
+ .then(()=>alert("Signup successful ✅"));
+}
+
+// LOGIN
+function login(){
+ auth.signInWithEmailAndPassword(email.value, password.value)
+ .then(()=>alert("Login successful ✅"));
+}
+
+// SAVE PROFILE
+function saveProfile(){
+ const user = auth.currentUser;
+
+ db.collection("users").doc(user.uid).set({
+  business: biz.value,
+  job: job.value,
+  products: prod.value,
+  phone: phone.value,
+  social: social.value,
+  verified:false,
+  suspended:false,
+  warnings:0
+ });
+
+ alert("Profile saved");
+}
+
+// ADD PRODUCT
+function addProduct(){
+ const user = auth.currentUser;
+
+ db.collection("products").add({
+  name: pname.value,
+  price: price.value,
+  owner: user.uid
+ });
+
+ alert("Product posted");
+}
+
+// LOAD PRODUCTS
+db.collection("products").onSnapshot((snap)=>{
+ let html = "";
+ snap.forEach(doc=>{
+  let p = doc.data();
+
+  html += `
+   <div class="product">
+    <h3>${p.name}</h3>
+    <p>₦${p.price}</p>
+    <button onclick="pay(${p.price})">Buy</button>
+   </div>
+  `;
+ });
+
+ document.getElementById("products").innerHTML = html;
+});
+
+// PAYMENT
+function pay(amount){
+ var handler = PaystackPop.setup({
+   key: 'YOUR_PAYSTACK_KEY',
+   email: auth.currentUser.email,
+   amount: amount * 100,
+   callback: function(response){
+
+     db.collection("orders").add({
+       buyer: auth.currentUser.uid,
+       amount: amount,
+       status: "pending ⏳"
+     });
+
+     alert("Payment successful ✅ & held in escrow");
+   }
+ });
+ handler.openIframe();
+}
+
+// ADMIN ACTIONS
+function verify(){
+ db.collection("users").doc(uid.value).update({verified:true});
+}
+
+function suspend(){
+ db.collection("users").doc(uid.value).update({suspended:true});
+}
+
+function unsuspend(){
+ db.collection("users").doc(uid.value).update({suspended:false});
+}
+
+function warn(){
+ db.collection("users").doc(uid.value).update({
+  warnings: firebase.firestore.FieldValue.increment(1)
+ });
+}
+
+function delUser(){
+ db.collection("users").doc(uid.value).delete();
+}
+
+// AUTO CHECK SUSPENSION
+auth.onAuthStateChanged(async (user)=>{
+ if(user){
+  const doc = await db.collection("users").doc(user.uid).get();
+  if(doc.exists && doc.data().suspended){
+   alert("Account suspended 🚫");
+   auth.signOut();
+  }
+ }
+});
+</script>
+
+</body>
+</html>
